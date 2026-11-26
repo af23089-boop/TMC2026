@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.5.7";
+export const APP_VERSION = "1.5.8";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -822,19 +822,25 @@ class App {
     }
     // 記録ボタン
     const bx = W / 2 - 160, by = 350, bw = 320, bh = 56;
+    // 修正(1.5.8): ボタンの中の文字がはみ出さないよう、入りきらなければ小さくして上下の真ん中に置く
+    const btnText = (t, col) => {
+      let sz = FS.md;
+      while (sz > 12 && s.measure(t, sz) > bw - 24) sz -= 1;
+      s.text(t, W / 2, by + Math.round((bh - sz) / 2) - 1, sz, col, "center");
+    };
     s.rrect(bx, by, bw, bh, 8, rgb(80, 80, 80));
     if (this.calibPhase === "recording") {
       const total = cond === "circle" ? CALIB_SEC_R2 : CALIB_SEC_R1;
       const el = performance.now() / 1000 - this.calibStartT;
       s.rrect(bx, by, Math.max(0, Math.min(bw, bw * el / total)), bh, 8, COL.green);
-      s.text(`記録中… 残り ${Math.max(0, total - el).toFixed(1)}秒`, W / 2, by + 15, FS.md, COL.white, "center");
+      btnText(`記録中… 残り ${Math.max(0, total - el).toFixed(1)}秒`, COL.white);
     } else if (this.calibPhase === "countdown") {
       // 修正(1.5.1): 舌を出さない測定では「舌を出して」と出さない
       const waitMsg = k === "face" ? "舌はしまったまま、お待ちください" : k === "face_open" ? "口を開けたまま、お待ちください" : "舌を出して待ってください";
-      s.text(waitMsg, W / 2, by + 15, FS.md, COL.white, "center");
+      btnText(waitMsg, COL.white);
     } else {
       s.rrect(bx, by, bw, bh, 8, COL.teal);
-      s.text("記録する", W / 2, by + 15, FS.md, COL.bg, "center");
+      btnText("記録する", COL.bg);
       s.hotspot(bx, by, bw, bh, () => this.startRecording());
     }
     s.button(660, 420, 120, 48, "やめる", () => this.quitCalibration(), { bg: rgb(80, 80, 80), fg: COL.white });
