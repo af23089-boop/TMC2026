@@ -12,7 +12,7 @@ import { Sync } from "./sync.js";
 import { SYNC } from "./config.js";
 import { initClub, ClubScenes, ClubPlay } from "./club/scenes.js";   // 追加(1.5.0): Tongue Music Club の演出
 
-export const APP_VERSION = "1.5.10";
+export const APP_VERSION = "1.5.12";
 const MODEL_VERSION = "html2-rfsvm";     // 学習方法を変えたら上げる（保存してある特徴量から自動で学習し直す）
 const FEAT_VERSIONS = ["feat21-v1", "html1-feat21"];   // 特徴量の版（変えたら先頭に足す。古い特徴量は読まずに測り直しへ）
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -26,7 +26,7 @@ const DEFAULT_CALIB = {
   right: { up: 0, down: 0, left: 0, right: 10, front: 30 },
   front: { up: 0, down: 0, left: 0, right: 0, front: 50 },
 };
-const DEFAULT_CONFIG = { speed_mult: 5, offset: 0, bgm_vol: 5, se_vol: 3, exposure_offset: 0, exp_v: 1 };   // 修正(1.5.4): 赤色検知の厳しさの初期値 50 → 0（PC版と同じ）
+const DEFAULT_CONFIG = { speed_mult: 5, offset: 0, bgm_vol: 5, se_vol: 1, exposure_offset: 0, exp_v: 1, se_v: 1 };   // 修正(1.5.12): SE音量の初期値 3 → 1   // 修正(1.5.4): 赤色検知の厳しさの初期値 50 → 0（PC版と同じ）
 const CALIB_SKIP_SEC = 0.5, CALIB_SEC_R1 = 2.5, CIRCLE_SEC = 3.0, CALIB_SEC_R2 = CALIB_SKIP_SEC + CIRCLE_SEC;
 // 修正(1.5.1): PC版 1124_1 と同じく、サクッとコース（正面で静止・限界まで出す 1回だけ。チュートリアルなし）を追加
 const CALIB_PLANS = { quick: ["static"], full: ["static", "weak", "circle"] };
@@ -43,15 +43,27 @@ const CALIB_STEPS = [
 // 追加(1.5.9): 判定の幅（ミリ秒）。ノーツが判定ラインに来る時刻を 0 として
 const JUDGE_EARLY_MS = 200;    // 200ms前から判定
 const JUDGE_LATE_MS = 700;     // 700ms後まで判定（これより遅れたら MISS。修正(1.5.10): 1000 → 700。1.5.8 までは 400）
+const JUDGE_EXCELLENT_MS = 100; // ±100ms 以内なら Excellent（効果音もこのときだけ。1.5.11）
 const HOLD_BREAK_MS = 2000;    // ロングノーツの途中で、正しい方向が2秒続けて途切れたら MISS（今までは 1000）
 const INT_KEYS = new Set(["up", "down", "left", "right", "front"]);
 // 曲（PC版の SONGS の最初の3曲と同じ名前。名前が同じなら、PC とスマホで同じランキングになる）
 // 修正(1.5.0): PC版 1122_2 と同じく、メニュー表に12曲（4曲目からは「準備中」）
-const SONGS_READY = 1;   // 修正(1.5.4): いまは「エリーゼのために」だけ遊べる（ほかは準備中）
-const SONGS = ["エリーゼのために", "仮の曲2", "仮の曲3", "仮の曲4", "仮の曲5", "仮の曲6", "仮の曲7", "仮の曲8", "仮の曲9", "仮の曲10", "仮の曲11", "仮の曲12"]
-  .map((title, i) => ({ title, audio: "assets/audio/elise2.m4a", beatmap: "assets/beatmaps/track6.json", end_time: 120000, enabled: i < SONGS_READY }));
+// 修正(1.5.12): 1曲目 エリーゼのために・2曲目 トルコ行進曲を、3つの難易度で遊べるようにした（3曲目からは準備中）
+//   beatmaps = 難易度ごとの譜面（無い難易度は beatmap を使う）
+const BM = "assets/beatmaps/";
+const SONGS_PLAYABLE = [
+  { title: "エリーゼのために", audio: "assets/audio/elise2.m4a", beatmap: BM + "track6.json", end_time: 120000,
+    beatmaps: { EASY: BM + "track6_easy.json", NORMAL: BM + "track6.json", HARD: BM + "track6_hard.json" } },
+  { title: "トルコ行進曲", audio: "assets/audio/turkish.m4a", beatmap: BM + "track8.json", end_time: 91000,
+    beatmaps: { EASY: BM + "track8_easy.json", NORMAL: BM + "track8.json", HARD: BM + "track8_hard.json" } },
+];
+const SONGS = SONGS_PLAYABLE.map((s) => ({ ...s, enabled: true })).concat(
+  ["仮の曲3", "仮の曲4", "仮の曲5", "仮の曲6", "仮の曲7", "仮の曲8", "仮の曲9", "仮の曲10", "仮の曲11", "仮の曲12"]
+    .map((title) => ({ title, audio: "assets/audio/elise2.m4a", beatmap: BM + "track6.json", end_time: 120000, enabled: false })));
+// 追加(1.5.12): その曲・難易度の譜面ファイル
+export const beatmapFor = (song) => (song.beatmaps && song.beatmaps[song.diff || "NORMAL"]) || song.beatmap;
 const DIFFS = ["EASY", "NORMAL", "HARD"];
-const DIFF_ENABLED = { EASY: false, NORMAL: true, HARD: false };   // PC版と同じく NORMAL のみ
+const DIFF_ENABLED = { EASY: true, NORMAL: true, HARD: true };   // 修正(1.5.12): 3つとも遊べる
 const DIFF_COL = { EASY: "#2ECC71", NORMAL: "#4ECDC4", HARD: "#E74C3C" };
 const SONG_TUTORIAL = { title: "くるみ割り人形", diff: "NORMAL", audio: "assets/audio/my_track.mp3", beatmap: "assets/beatmaps/track_tyuto.json", end_time: 40000 };
 const DIR_JA = { up: "上", down: "下", left: "左", right: "右", front: "前" };
@@ -295,6 +307,8 @@ class App {
     this.config = { ...DEFAULT_CONFIG, ...(prof.config || {}) };
     // 追加(1.5.4): 前の初期値（50）のままの人は、新しい初期値 0 にそろえる（1回だけ。自分で変えた値はそのまま）
     if (!(prof.config && prof.config.exp_v)) { if (this.config.exposure_offset === 50) this.config.exposure_offset = 0; this.config.exp_v = 1; }
+    // 追加(1.5.12): SE音量が前の初期値（3）のままの人は、新しい初期値 1 にそろえる（1回だけ。自分で変えた値はそのまま）
+    if (!(prof.config && prof.config.se_v)) { if (this.config.se_vol === 3) this.config.se_vol = 1; this.config.se_v = 1; }
     const m = await dbGet("model:" + id);
     if (m && m.version === MODEL_VERSION && m.model) { this.model = deserializeModel(m.model); this.modelMeta = m; }
     else { this.model = null; this.modelMeta = null; }
@@ -929,7 +943,7 @@ class App {
     this.audio.unlock();
     this.setScene("LOADING");
     try {
-      const [bm, buf] = await Promise.all([fetch(song.beatmap).then((r) => r.json()), this.audio.load(song.audio)]);
+      const [bm, buf] = await Promise.all([fetch(beatmapFor(song)).then((r) => r.json()), this.audio.load(song.audio)]);   // 修正(1.5.12): 難易度ごとの譜面
       this.beatmap = bm.map((n) => {
         const note = { time: n.time, type: n.type, active: true };
         if ("duration" in n) { note.duration = n.duration; note.isHolding = false; note.missMs = 0; }
@@ -1209,7 +1223,8 @@ class App {
           if (td > -JUDGE_LATE_MS && td < JUDGE_EARLY_MS && ok) {   // 修正(1.5.9)
             note.isHolding = true; note.earned = 0; note.missMs = 0;
             if (this.play) this.play._td.push(td);   // 追加(1.3.2): 取ったときのずれ（＋＝早い）
-            this.feedback.x = p3d(li, 1.0)[0]; setFb("Hold", 10); this.audio.playSE();
+            this.feedback.x = p3d(li, 1.0)[0]; setFb("Hold", 10);
+            if (Math.abs(td) <= JUDGE_EXCELLENT_MS) this.audio.playSE(Math.max(0, td) / 1000);   // 修正(1.5.11): ±100ms 以内のときだけ、ノーツの時刻に合わせて鳴らす
           } else if (td <= -JUDGE_LATE_MS) {   // 修正(1.5.9)
             note.active = false; this.missCount++; this.combo = 0; setFb("MISS", 30);
           }
@@ -1250,9 +1265,11 @@ class App {
         if (td > -JUDGE_LATE_MS && td < JUDGE_EARLY_MS) {   // 修正(1.5.9)
           if (ok) {
             note.active = false; this.combo++;
-            this.feedback.x = p3d(li, 1.0)[0]; this.audio.playSE();
+            this.feedback.x = p3d(li, 1.0)[0];
+            // 修正(1.5.11): 効果音は Excellent のときだけ。早めに取ったときは、ノーツの時刻まで待って鳴らす（BGM とずれないように）
+            if (Math.abs(td) <= JUDGE_EXCELLENT_MS) this.audio.playSE(Math.max(0, td) / 1000);
             if (this.play) this.play._td.push(td);   // 追加(1.3.2): 取ったときのずれ（＋＝早い）
-            if (Math.abs(td) <= 100) {
+            if (Math.abs(td) <= JUDGE_EXCELLENT_MS) {
               this.score += st.isFullPower ? maxP : maxP * 0.8;
               setFb(st.isFullPower ? "Excellent!! (MAX)" : "Excellent!!!", 30);
               if (this.play) this.play.excellent++;
