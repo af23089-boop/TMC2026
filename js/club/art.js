@@ -42,6 +42,10 @@ const TICKET_COL = {
   brown: { fill: [160, 126, 94], edge: [78, 52, 32], ink: [42, 26, 12] },
 };
 const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
+const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
+// 半券に入れる曲名（長い曲名は短くする）
+const SONG_SHORT = { "エリーゼのために": "エリーゼ", "トルコ行進曲": "トルコ行進曲", "運命": "運命", "アイネ・クライネ・ナハトムジーク": "アイネクライネ" };
+const songShort = (t) => SONG_SHORT[t] || (String(t || "").length > 8 ? String(t).slice(0, 7) + "…" : String(t || ""));
 export class ClubArt {
   constructor(ts, fonts) {
     this.ts = ts; this.W = W; this.H = H; this.F = fonts;
@@ -130,7 +134,7 @@ export class ClubArt {
     const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
     const h = L ? 56 : M ? 30 : 18;
     const fS = this._tfont(L ? 12 : 10);
-    const stubW = L ? 96 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
+    const stubW = L ? 104 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
     // 修正(1.5.23): 長い称号は、字を小さくしてから、それでも入らなければ「…」で切る
     const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : 0, T.ink);
     const w = fixedW || padL * 2 + nm.w + stubW, r = L ? 7 : M ? 5 : 3, cy = y + h / 2;
@@ -145,15 +149,19 @@ export class ClubArt {
     const mx = x + (sx - x) / 2;
     surf.blit(nm, [Math.round(mx - nm.w / 2), Math.round(cy - nm.h / 2)]);
     const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
-    const stub = L ? [t.kind === "king" ? `王 ${TICKET_JA[t.tier]}` : TICKET_JA[t.tier], `season${t.season}`, t.start ? `${md(t.start)}〜${md(t.end)}` : `歴代〜${md(t.end)}`] : M ? [`S${t.season}`] : [];
+    // 修正(1.5.24): 半券は「順位／曲名／難易度／期間」。ランキング王は「順位／ランキング王／期間」
+    const span = t.start ? `${md(t.start)}〜${md(t.end)}` : `〜${md(t.end)}`;
+    const stub = L ? (t.kind === "king" ? [TICKET_JA[t.tier], "ランキング王", span] : [TICKET_JA[t.tier], songShort(t.song), DIFF_JA_T[t.difficulty] || t.difficulty || "", span]) : M ? [`S${t.season}`] : [];
+    const fSt = L && stub.length > 3 ? this._tfont(11) : fS, lh = fSt.sizePx + (L && stub.length > 3 ? 1 : 2);
     stub.forEach((line, i) => {
-      const ts = this.text(fS, line, T.ink), cx = sx + stubW / 2, ty = cy - (stub.length * (fS.sizePx + 2)) / 2 + i * (fS.sizePx + 2);
+      const maxW = stubW - r * 2 - 6, f2 = fSt.size(line)[0] > maxW ? this._tfont(Math.max(9, fSt.sizePx - 2)) : fSt;   // 入らなければ字を小さく
+      const ts = this.text(f2, line, T.ink), cx = sx + stubW / 2 - r / 2, ty = cy - (stub.length * lh) / 2 + i * lh;
       surf.blit(ts, [Math.round(cx - ts.w / 2), Math.round(ty)]);
     });
     return w;
   }
   ticketWidth(t, size = "s") {
-    return (size === "l" ? 32 + 96 : size === "m" ? 20 + 30 : 12 + 9) + this._ticketName(t, size, 0, [0, 0, 0]).w;
+    return (size === "l" ? 32 + 104 : size === "m" ? 20 + 30 : 12 + 9) + this._ticketName(t, size, 0, [0, 0, 0]).w;
   }
   // 称号の文字。maxW（0 ならサイズごとの上限）に入るまで字を小さくし、だめなら末尾を「…」にする
   _ticketName(t, size, maxW, col) {
