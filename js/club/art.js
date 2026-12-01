@@ -34,6 +34,14 @@ export function makeFonts() {
   return F;
 }
 
+// 追加(1.5.21): 称号のチケットの色（金・銀・銅・茶）
+const TICKET_COL = {
+  gold: { fill: [233, 195, 90], edge: [138, 100, 16], ink: [74, 48, 0] },
+  silver: { fill: [207, 211, 218], edge: [107, 113, 124], ink: [44, 48, 56] },
+  bronze: { fill: [217, 154, 108], edge: [122, 66, 32], ink: [62, 30, 8] },
+  brown: { fill: [160, 126, 94], edge: [78, 52, 32], ink: [42, 26, 12] },
+};
+const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
 export class ClubArt {
   constructor(ts, fonts) {
     this.ts = ts; this.W = W; this.H = H; this.F = fonts;
@@ -116,6 +124,38 @@ export class ClubArt {
     }
     return s;
   }
+  // 追加(1.5.21): 称号のチケット。t = {name, tier, season, start, end, kind}。size: "s"（ランキングの名前の横）/ "m"（受付）/ "l"（称号の画面）
+  //   左＝称号、点線の右（半券）＝順位とシーズン。両端に半円の切り込み。返り値は幅
+  ticket(surf, x, y, t, size = "s", fixedW = 0) {
+    const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
+    const h = L ? 56 : M ? 30 : 18;
+    const fN = L ? this.F.m_md : M ? this.F.m_sm : this._tfont(11), fS = this._tfont(L ? 12 : 10);
+    const nm = this.text(fN, String(t.name || ""), T.ink);
+    const stubW = L ? 96 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
+    const w = fixedW || padL * 2 + nm.w + stubW, r = L ? 7 : M ? 5 : 3, cy = y + h / 2;
+    const pts = [[x, y], [x + w, y]];
+    for (let a = -90; a <= 90; a += 30) pts.push([x + w - r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
+    pts.push([x + w, y + h], [x, y + h]);
+    for (let a = 90; a >= -90; a -= 30) pts.push([x + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
+    draw.polygon(surf, T.fill, pts); draw.polygon(surf, T.edge, pts, L ? 2 : 1);
+    const sx = x + w - stubW;
+    if (L || M) draw.rect(surf, T.edge, [x + r + 3, y + 4, sx - x - r - 7, h - 8], 1, 2);
+    for (let yy = y + 3; yy < y + h - 3; yy += 4) surf.fill(T.edge, [sx, yy, 1, 2]);
+    const mx = x + (sx - x) / 2;
+    surf.blit(nm, [Math.round(mx - nm.w / 2), Math.round(cy - nm.h / 2)]);
+    const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
+    const stub = L ? [t.kind === "king" ? `王 ${TICKET_JA[t.tier]}` : TICKET_JA[t.tier], `season${t.season}`, t.start ? `${md(t.start)}〜${md(t.end)}` : `歴代〜${md(t.end)}`] : M ? [`S${t.season}`] : [];
+    stub.forEach((line, i) => {
+      const ts = this.text(fS, line, T.ink), cx = sx + stubW / 2, ty = cy - (stub.length * (fS.sizePx + 2)) / 2 + i * (fS.sizePx + 2);
+      surf.blit(ts, [Math.round(cx - ts.w / 2), Math.round(ty)]);
+    });
+    return w;
+  }
+  ticketWidth(t, size = "s") {
+    const fN = size === "l" ? this.F.m_md : size === "m" ? this.F.m_sm : this._tfont(11);
+    return (size === "l" ? 32 + 96 : size === "m" ? 20 + 30 : 12 + 9) + fN.size(String(t.name || ""))[0];
+  }
+  _tfont(px) { this._tf = this._tf || {}; return this._tf[px] || (this._tf[px] = new Font(px, { family: GOTHIC })); }
   small_icon(key, size) {
     const k = `${key}|${size}`;
     if (!this._small.has(k)) { const img = this.icons[key]; this._small.set(k, img && img.naturalWidth ? transform.smoothscale(img, [size, size]) : null); }
