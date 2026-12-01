@@ -129,9 +129,10 @@ export class ClubArt {
   ticket(surf, x, y, t, size = "s", fixedW = 0) {
     const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
     const h = L ? 56 : M ? 30 : 18;
-    const fN = L ? this.F.m_md : M ? this.F.m_sm : this._tfont(11), fS = this._tfont(L ? 12 : 10);
-    const nm = this.text(fN, String(t.name || ""), T.ink);
+    const fS = this._tfont(L ? 12 : 10);
     const stubW = L ? 96 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
+    // 修正(1.5.23): 長い称号は、字を小さくしてから、それでも入らなければ「…」で切る
+    const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : 0, T.ink);
     const w = fixedW || padL * 2 + nm.w + stubW, r = L ? 7 : M ? 5 : 3, cy = y + h / 2;
     const pts = [[x, y], [x + w, y]];
     for (let a = -90; a <= 90; a += 30) pts.push([x + w - r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
@@ -152,8 +153,28 @@ export class ClubArt {
     return w;
   }
   ticketWidth(t, size = "s") {
-    const fN = size === "l" ? this.F.m_md : size === "m" ? this.F.m_sm : this._tfont(11);
-    return (size === "l" ? 32 + 96 : size === "m" ? 20 + 30 : 12 + 9) + fN.size(String(t.name || ""))[0];
+    return (size === "l" ? 32 + 96 : size === "m" ? 20 + 30 : 12 + 9) + this._ticketName(t, size, 0, [0, 0, 0]).w;
+  }
+  // 称号の文字。maxW（0 ならサイズごとの上限）に入るまで字を小さくし、だめなら末尾を「…」にする
+  _ticketName(t, size, maxW, col) {
+    const L = size === "l", M = size === "m", name = String(t.name || "");
+    const fonts = L ? [this.F.m_md, this.F.m_sm, this.F.m_xs] : M ? [this.F.m_sm, this.F.m_xs] : [this._tfont(11), this._tfont(10)];
+    const lim = maxW || (L ? 400 : M ? 360 : 150);
+    for (const f of (L ? fonts.slice(0, 2) : fonts)) if (f.size(name)[0] <= lim) return this.text(f, name, col);
+    if (L) {   // 称号の画面（大）では、2行に分ける（「・」の近くで切る）
+      const mid = name.length / 2; let cut = Math.round(mid), best = 99;
+      [...name].forEach((ch, i) => { if ((ch === "・" || ch === " ") && Math.abs(i + 1 - mid) < best && Math.abs(i + 1 - mid) <= name.length / 4) { best = Math.abs(i + 1 - mid); cut = i + 1; } });
+      const a = name.slice(0, cut).replace(/[・ ]$/, ""), b = name.slice(cut);
+      for (const f of [this.F.m_sm, this.F.m_xs]) {
+        if (Math.max(f.size(a)[0], f.size(b)[0]) > lim) continue;
+        const ta = this.text(f, a, col), tb = this.text(f, b, col), out = new Surface(Math.max(ta.w, tb.w), ta.h + tb.h, { alpha: true });
+        out.blit(ta, [Math.round((out.w - ta.w) / 2), 0]); out.blit(tb, [Math.round((out.w - tb.w) / 2), ta.h]);
+        return out;
+      }
+    }
+    const f = fonts[fonts.length - 1]; let n = name;
+    while (n.length > 1 && f.size(n + "…")[0] > lim) n = n.slice(0, -1);
+    return this.text(f, n + "…", col);
   }
   _tfont(px) { this._tf = this._tf || {}; return this._tf[px] || (this._tf[px] = new Font(px, { family: GOTHIC })); }
   small_icon(key, size) {
