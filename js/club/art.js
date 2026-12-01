@@ -130,13 +130,13 @@ export class ClubArt {
   }
   // 追加(1.5.21): 称号のチケット。t = {name, tier, season, start, end, kind}。size: "s"（ランキングの名前の横）/ "m"（受付）/ "l"（称号の画面）
   //   左＝称号、点線の右（半券）＝順位とシーズン。両端に半円の切り込み。返り値は幅
-  ticket(surf, x, y, t, size = "s", fixedW = 0) {
+  ticket(surf, x, y, t, size = "s", fixedW = 0, maxNameW = 0) {
     const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
     const h = L ? 56 : M ? 30 : 18;
     const fS = this._tfont(L ? 12 : 10);
     const stubW = L ? 104 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
     // 修正(1.5.23): 長い称号は、字を小さくしてから、それでも入らなければ「…」で切る
-    const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : 0, T.ink);
+    const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : maxNameW, T.ink);
     const w = fixedW || padL * 2 + nm.w + stubW, r = L ? 7 : M ? 5 : 3, cy = y + h / 2;
     const pts = [[x, y], [x + w, y]];
     for (let a = -90; a <= 90; a += 30) pts.push([x + w - r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
@@ -160,14 +160,15 @@ export class ClubArt {
     });
     return w;
   }
-  ticketWidth(t, size = "s") {
-    return (size === "l" ? 32 + 104 : size === "m" ? 20 + 30 : 12 + 9) + this._ticketName(t, size, 0, [0, 0, 0]).w;
+  ticketWidth(t, size = "s", maxNameW = 0) {
+    return this.ticketPad(size) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
   }
+  ticketPad(size) { return size === "l" ? 32 + 104 : size === "m" ? 20 + 30 : 12 + 9; }
   // 称号の文字。maxW（0 ならサイズごとの上限）に入るまで字を小さくし、だめなら末尾を「…」にする
   _ticketName(t, size, maxW, col) {
     const L = size === "l", M = size === "m", name = String(t.name || "");
     const fonts = L ? [this.F.m_md, this.F.m_sm, this.F.m_xs] : M ? [this.F.m_sm, this.F.m_xs] : [this._tfont(11), this._tfont(10)];
-    const lim = maxW || (L ? 400 : M ? 360 : 150);
+    const lim = maxW || (L ? 400 : M ? 360 : 400);   // 修正(1.5.25): 小さいチケットは、行に残っている幅いっぱいまで使う
     for (const f of (L ? fonts.slice(0, 2) : fonts)) if (f.size(name)[0] <= lim) return this.text(f, name, col);
     if (L) {   // 称号の画面（大）では、2行に分ける（「・」の近くで切る）
       const mid = name.length / 2; let cut = Math.round(mid), best = 99;

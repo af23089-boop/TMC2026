@@ -827,12 +827,15 @@ export const ClubScenes = {
           const col = (e.name === uid || e.name === myName) ? C.CLUB_COL_STAMP : C.CLUB_COL_INK;
           const rk = art.text(F.m_sm, `${e.rank}位`, col); s.blit(rk, [RX, yy]);
           const sc = art.text(F.m_sm, Number(e.score).toLocaleString("en-US"), col); s.blit(sc, [SX - sc.w, yy]);
-          const tw = e.title ? art.ticketWidth(e.title, "s") : 0, nx = RX + 40, avail = SX - sc.w - 24 - nx - (tw ? tw + 10 : 0);
+          // 修正(1.5.25): 名前は全部出し、称号は残りの幅いっぱいまで使う（それでも入らないときだけ「…」）
+          const nx = RX + 40, room = SX - sc.w - 24 - nx;
           let nm = String(e.name), nt = art.text(F.m_sm, nm, col);
-          while (nt.w > avail && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
+          const tLim = e.title ? Math.max(60, room - nt.w - 10 - art.ticketPad("s")) : 0;
+          const tw = e.title ? art.ticketWidth(e.title, "s", tLim) : 0;
+          while (nt.w > room - (tw ? tw + 10 : 0) && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
           s.blit(nt, [nx, yy]);
           let ex = nx + nt.w + 8;
-          if (e.title) ex += art.ticket(s, ex + 2, yy, e.title, "s") + 10;
+          if (e.title) ex += art.ticket(s, ex + 2, yy, e.title, "s", 0, tLim) + 10;
           const dot = mix(col, C.CLUB_COL_PAPER, 0.45);
           for (let dx = ex; dx < SX - sc.w - 8; dx += 7) s.fill(dot, [dx, yy + 10, 2, 2]);
         }
@@ -1126,10 +1129,10 @@ export const ClubScenes = {
         s.blit(art.text(F.m_sm, `${rank}位`, col), [P.x + 127, y + 2]);
         // 名前が長いときは「…」で切る（×の数と重ならないように）。修正(1.5.15): 曲名・難易度は出さず、表を紙の真ん中に寄せた
         let nm = name, nt = art.text(F.m_sm, nm, col);
-        const tw = title ? art.ticketWidth(title, "s") + 12 : 0;
-        while (nt.w > 300 - tw && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
+        const tLim = title ? Math.max(60, 330 - nt.w - 10 - art.ticketPad("s")) : 0, tw = title ? art.ticketWidth(title, "s", tLim) + 12 : 0;
+        while (nt.w > 330 - tw && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
         s.blit(nt, [P.x + 173, y + 2]);
-        if (title) art.ticket(s, P.x + 173 + nt.w + 10, y + 3, title, "s");   // 追加(1.5.21): 名前の横に称号
+        if (title) art.ticket(s, P.x + 173 + nt.w + 10, y + 3, title, "s", 0, tLim);   // 追加(1.5.21): 名前の横に称号
         const ct = art.text(F.m_md, `×${n}`, col); s.blit(ct, [P.x + 543 - ct.w, y - 2]);
         if (j < Math.min(rows.length, 8) - 1) s.fill([232, 208, 204], [P.x + 97, y + 25, 446, 1]);
       });
