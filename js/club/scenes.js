@@ -461,15 +461,37 @@ export const ClubScenes = {
     draw.rect(S, [58, 14, 30], pb, 0, 10); draw.rect(S, PINK, pb, 2, 10);
     S.fill([255, 255, 255], [pb.x + 18, pb.y + 15, 8, 30]); S.fill([255, 255, 255], [pb.x + 34, pb.y + 15, 8, 30]);
     if (!this.tutorial) {
-      const pw = 200, ph = 130, px = W - 210, py = 10;
-      S.fill([18, 5, 11], [px, py, pw, ph]); draw.rect(S, PINK, [px, py, pw, ph], 2);
+      const pw = 200, ph = 130, px = W - 210, py = 10, now = performance.now();
+      // 追加(1.5.27): MAX（舌を思い切り出せている）なら、枠の中を濃いピンクにして、枠の下に「MAX!!」を出す
+      const maxNow = !!st.isFullPower && st.tongueDir in DIR_JA;
+      if (maxNow) { if (!this._maxOn) this._maxT0 = now; this._maxOn = true; this._maxSeen = now; }
+      else if (this._maxOn && now - (this._maxSeen || 0) > 150) this._maxOn = false;   // 一瞬だけ外れても、ちらつかないように
+      const isMax = !!this._maxOn;
+      // 修正(1.5.28): MAX の色は「夜のネオン」（上 #C2185B → 下 #5E0B33 のグラデーション＋上の縁に光）
+      if (isMax) {
+        const c = S.x, g = c.createLinearGradient(0, py, 0, py + ph); g.addColorStop(0, "#c2185b"); g.addColorStop(1, "#5e0b33");
+        c.save(); c.fillStyle = g; c.fillRect(px, py, pw, ph); c.fillStyle = "rgba(255,255,255,0.35)"; c.fillRect(px, py + 1, pw, 2); c.restore();
+      } else S.fill([18, 5, 11], [px, py, pw, ph]);
+      draw.rect(S, isMax ? [255, 158, 198] : PINK, [px, py, pw, ph], 2);
       S.blit(art.text(F.g_md, "あなたの状況", [255, 255, 255]), [px + 35, py + 5]);
-      draw.line(S, PINK, [px, py + 35], [px + pw, py + 35], 2); draw.line(S, PINK, [px + pw / 2, py + 35], [px + pw / 2, py + ph], 2);
+      const ln = isMax ? [255, 158, 198] : PINK;
+      draw.line(S, ln, [px, py + 35], [px + pw, py + 35], 2); draw.line(S, ln, [px + pw / 2, py + 35], [px + pw / 2, py + ph], 2);
       const ti = im[st.tongueDir in DIR_JA ? st.tongueDir : "none"];
       if (ti && ti.naturalWidth) S.x.drawImage(ti, px + pw / 4 - 40, py + 75 - 40, 80, 80);
       const sk = st.shoulderAngle === -20 ? "shoulder_L" : st.shoulderAngle === 20 ? "shoulder_R" : "shoulder_no", si = im[sk];
       if (si && si.naturalWidth) S.x.drawImage(si, px + pw * 3 / 4 - 40, py + 75 - 40, 80, 80);
       let wy = py + ph + 10;
+      if (isMax) {   // 枠の下の「MAX!!」。出た瞬間だけ、ポンと大きくなる
+        const k = 1 + 0.4 * Math.max(0, 1 - (now - (this._maxT0 || now)) / 200), bw = 132, bh = 42, cx = px + pw / 2, cy = py + ph + 8 + bh / 2;
+        S.x.save(); S.x.translate(cx, cy); S.x.scale(k, k); S.x.translate(-cx, -cy);
+        const b = R(cx - bw / 2, cy - bh / 2, bw, bh);
+        const c2 = S.x, g2 = c2.createLinearGradient(0, b.y, 0, b.bottom); g2.addColorStop(0, "#c2185b"); g2.addColorStop(1, "#5e0b33");
+        c2.save(); c2.fillStyle = g2; c2.beginPath(); c2.roundRect(b.x, b.y, b.w, b.h, 21); c2.fill(); c2.restore();
+        draw.rect(S, GOLD, b, 3, 21);
+        art.text_c(S, F.g_lg, "MAX!!", [255, 255, 255], cx, cy - 21);
+        S.x.restore();
+        wy += bh + 12;
+      }
       for (const w of [st.faceWarning, st.shoulderMissing ? "肩が映っていません" : ""]) {
         if (!w) continue;
         const ws = art.text(F.g_md, w, [231, 76, 60]);
@@ -835,7 +857,7 @@ export const ClubScenes = {
           while (nt.w > room - (tw ? tw + 10 : 0) && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
           s.blit(nt, [nx, yy]);
           let ex = nx + nt.w + 8;
-          if (e.title) ex += art.ticket(s, ex + 2, yy, e.title, "s", 0, tLim) + 10;
+          if (e.title) ex += art.ticket(s, ex + 2, Number(e.title.season) === 2 ? yy - 2 : yy, e.title, "s", 0, tLim) + 10;
           const dot = mix(col, C.CLUB_COL_PAPER, 0.45);
           for (let dx = ex; dx < SX - sc.w - 8; dx += 7) s.fill(dot, [dx, yy + 10, 2, 2]);
         }
@@ -1132,7 +1154,7 @@ export const ClubScenes = {
         const tLim = title ? Math.max(60, 330 - nt.w - 10 - art.ticketPad("s")) : 0, tw = title ? art.ticketWidth(title, "s", tLim) + 12 : 0;
         while (nt.w > 330 - tw && nm.length > 1) { nm = nm.slice(0, -1); nt = art.text(F.m_sm, nm + "…", col); }
         s.blit(nt, [P.x + 173, y + 2]);
-        if (title) art.ticket(s, P.x + 173 + nt.w + 10, y + 3, title, "s", 0, tLim);   // 追加(1.5.21): 名前の横に称号
+        if (title) art.ticket(s, P.x + 173 + nt.w + 10, Number(title.season) === 2 ? y + 1 : y + 3, title, "s", 0, tLim);   // 追加(1.5.21): 名前の横に称号
         const ct = art.text(F.m_md, `×${n}`, col); s.blit(ct, [P.x + 543 - ct.w, y - 2]);
         if (j < Math.min(rows.length, 8) - 1) s.fill([232, 208, 204], [P.x + 97, y + 25, 446, 1]);
       });
@@ -1158,7 +1180,7 @@ export const ClubScenes = {
     const id = this.user ? this.user.id : "", name = `ようこそ ${id} 様`;
     art.text_c(S, F.m_lg.size(name)[0] <= sr.w - 20 ? F.m_lg : F.m_md, name, PINK, W / 2, sr.y + 6);
     const tt = this.equippedTitle();
-    if (tt) { const tw = art.ticketWidth(tt, "m"); art.ticket(S, Math.round(W / 2 - tw / 2), sr.y + 54, tt, "m"); }
+    if (tt) { const tw = art.ticketWidth(tt, "m"); art.ticket(S, Math.round(W / 2 - tw / 2), Number(tt.season) === 2 ? sr.y + 48 : sr.y + 54, tt, "m"); }
     else art.text_c(S, F.m_sm, "称号：なし", [180, 170, 178], W / 2, sr.y + 60);
     this.appBtn(BTN.lobbyPlay, "プレイする", C.CLUB_COL_PINK_DEEP, [40, 8, 20], () => { this.rankView = false; this.menuSpread = 0; this.startWelcome(); }, F.m_lg);
     const items = [
@@ -1199,7 +1221,7 @@ export const ClubScenes = {
     if (msg) art.text_c(S, F.m_sm, msg, GOLD, W / 2, 200);
     const per = 6, pages = Math.max(1, Math.ceil(list.length / per)), page = Math.min(this.titlePage || 0, pages - 1);
     list.slice(page * per, page * per + per).forEach((t, i) => {
-      const x = W / 2 - 340 + (i % 2) * 350, y = 142 + Math.floor(i / 2) * 72, on = t.id === cur, r = R(x - 4, y - 4, 338, 64);
+      const x = W / 2 - 340 + (i % 2) * 350, y = 142 + Math.floor(i / 2) * 72, on = t.id === cur, r = R(x - 4, y - 4, 338, Number(t.season) === 2 ? 72 : 64);
       if (on) { draw.rect(S, GOLD, r, 3, 8); }
       else if (this.hov(r)) draw.rect(S, [232, 176, 192], r, 2, 8);
       art.ticket(S, x, y, t, "l", 330);
