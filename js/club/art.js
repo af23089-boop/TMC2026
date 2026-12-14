@@ -40,12 +40,14 @@ const TICKET_COL = {
   silver: { fill: [207, 211, 218], edge: [107, 113, 124], ink: [44, 48, 56] },
   bronze: { fill: [217, 154, 108], edge: [122, 66, 32], ink: [62, 30, 8] },
   brown: { fill: [160, 126, 94], edge: [78, 52, 32], ink: [42, 26, 12] },
+  story: { fill: [240, 130, 170], edge: [150, 30, 72], ink: [70, 6, 28] },   // 追加(1.7.0): ストーリーの称号（ピンク）
 };
 // 追加(1.5.26): 金・銀・銅の金属のグラデーション（上が明るく、真ん中に少し暗い帯、下でまた光る）
 const GLOSS = {
   gold: [[0, "#fff6c2"], [0.28, "#f4d260"], [0.52, "#d9a92e"], [0.7, "#f8dc72"], [1, "#a8780f"]],
   silver: [[0, "#ffffff"], [0.28, "#e3e7ee"], [0.52, "#a9afba"], [0.7, "#eef1f6"], [1, "#7c828d"]],
   bronze: [[0, "#ffe0c6"], [0.28, "#e6a774"], [0.52, "#b56a3a"], [0.7, "#eeb487"], [1, "#7e4421"]],
+  story: [[0, "#ffe2ee"], [0.28, "#f696be"], [0.52, "#d6467c"], [0.7, "#faaacc"], [1, "#961e48"]],   // 追加(1.7.0)
 };
 // 追加(1.6.5): season2（ハンバーガー）のバンズの色
 const BURGER_BUN = {
@@ -54,7 +56,10 @@ const BURGER_BUN = {
   bronze: { stops: [[0, "#ffe3cc"], [0.3, "#eaa877"], [0.6, "#b4683a"], [0.8, "#efb68a"], [1, "#77401f"]], edge: "#6a3818", seed: "#fff2e4", ink: "#341806" },
   brown: { stops: [[0, "#f3cf96"], [0.4, "#d99a52"], [1, "#9a6230"]], edge: "#6a4220", seed: "#fbeed6", ink: "#2e1a08" },
 };
-const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞" };
+// 追加(1.7.4): ストーリーの称号か。半券がないぶん、名前に使える幅を広げる
+const isStoryT = (t) => t.kind === "story" || t.tier === "story";
+const storyNameW = (t, size, w) => (w && isStoryT(t) ? w + (size === "l" ? 104 : size === "m" ? 30 : 9) : w);
+const TICKET_JA = { gold: "1位", silver: "2位", bronze: "3位", brown: "参加賞", story: "ストーリー" };
 const DIFF_JA_T = { EASY: "かんたん", NORMAL: "ふつう", HARD: "むずかしい" };
 // 半券に入れる曲名（長い曲名は短くする）
 const SONG_SHORT = { "エリーゼのために": "エリーゼ", "トルコ行進曲": "トルコ行進曲", "運命": "運命", "アイネ・クライネ・ナハトムジーク": "アイネクライネ", "交響曲第25番 ト短調 K.183": "交響曲第25番" };
@@ -148,9 +153,11 @@ export class ClubArt {
     const T = TICKET_COL[t.tier] || TICKET_COL.brown, L = size === "l", M = size === "m";
     const h = L ? 56 : M ? 30 : 18;
     const fS = this._tfont(L ? 12 : 10);
-    const stubW = L ? 104 : M ? 30 : 9, padL = L ? 16 : M ? 10 : 6;
+    // 修正(1.7.4): ストーリーの称号は半券（右の小さな文字）なし。称号の名前をチケット全体に大きく書く
+    const story = isStoryT(t);
+    const stubW = story ? 0 : L ? 104 : M ? 30 : 9, padL = story ? (L ? 22 : M ? 12 : 6) : L ? 16 : M ? 10 : 6;
     // 修正(1.5.23): 長い称号は、字を小さくしてから、それでも入らなければ「…」で切る
-    const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : maxNameW, T.ink);
+    const nm = this._ticketName(t, size, fixedW ? fixedW - padL * 2 - stubW - 8 : storyNameW(t, size, maxNameW), T.ink);
     const w = fixedW || padL * 2 + nm.w + stubW, r = L ? 7 : M ? 5 : 3, cy = y + h / 2;
     const pts = [[x, y], [x + w, y]];
     for (let a = -90; a <= 90; a += 30) pts.push([x + w - r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)]);
@@ -160,14 +167,15 @@ export class ClubArt {
     if (GLOSS[t.tier]) this._gloss(surf, pts, x, y, w, h, t, size);   // 追加(1.5.26): 金・銀・銅は光沢
     draw.polygon(surf, T.edge, pts, L ? 2 : 1);
     const sx = x + w - stubW;
-    if (L || M) draw.rect(surf, T.edge, [x + r + 3, y + 4, sx - x - r - 7, h - 8], 1, 2);
-    for (let yy = y + 3; yy < y + h - 3; yy += 4) surf.fill(T.edge, [sx, yy, 1, 2]);
+    if (L || M) draw.rect(surf, T.edge, [x + r + 3, y + 4, story ? w - r * 2 - 6 : sx - x - r - 7, h - 8], 1, 2);
+    if (!story) for (let yy = y + 3; yy < y + h - 3; yy += 4) surf.fill(T.edge, [sx, yy, 1, 2]);
     const mx = x + (sx - x) / 2;
     surf.blit(nm, [Math.round(mx - nm.w / 2), Math.round(cy - nm.h / 2)]);
     const md = (d) => { const p = String(d || "").split("-"); return p.length === 3 ? `${Number(p[1])}/${Number(p[2])}` : ""; };
     // 修正(1.5.24): 半券は「順位／曲名／難易度／期間」。ランキング王は「順位／ランキング王／期間」
     const span = t.start ? `${md(t.start)}〜${md(t.end)}` : `〜${md(t.end)}`;
-    const stub = L ? (t.kind === "king" ? [TICKET_JA[t.tier], "ランキング王", span] : [TICKET_JA[t.tier], songShort(t.song), DIFF_JA_T[t.difficulty] || t.difficulty || "", span]) : M ? [`S${t.season}`] : [];
+    let stub = L ? (t.kind === "king" ? [TICKET_JA[t.tier], "ランキング王", span] : [TICKET_JA[t.tier], songShort(t.song), DIFF_JA_T[t.difficulty] || t.difficulty || "", span]) : M ? [`S${t.season}`] : [];
+    if (story) stub = [];   // 修正(1.7.4): ストーリーの称号は半券の文字なし
     const fSt = L && stub.length > 3 ? this._tfont(11) : fS, lh = fSt.sizePx + (L && stub.length > 3 ? 1 : 2);
     stub.forEach((line, i) => {
       const maxW = stubW - r * 2 - 6, f2 = fSt.size(line)[0] > maxW ? this._tfont(Math.max(9, fSt.sizePx - 2)) : fSt;   // 入らなければ字を小さく
@@ -309,6 +317,7 @@ export class ClubArt {
   }
   ticketWidth(t, size = "s", maxNameW = 0) {
     if (Number(t.season) === 2) return size === "l" ? 330 : (size === "m" ? 36 : 18) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
+    if (isStoryT(t)) return (size === "l" ? 44 : size === "m" ? 24 : 12) + this._ticketName(t, size, storyNameW(t, size, maxNameW), [0, 0, 0]).w;   // 追加(1.7.4)
     return this.ticketPad(size) + this._ticketName(t, size, maxNameW, [0, 0, 0]).w;
   }
   ticketPad(size) { return size === "l" ? 32 + 104 : size === "m" ? 20 + 30 : 12 + 9; }
